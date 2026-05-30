@@ -27,20 +27,40 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isAdmin() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isValidSelfProfileCreate() {
+      return incoming().role in ['user', 'doctor'] &&
+             incoming().isVerified == false &&
+             incoming().createdAt == request.time;
+    }
+
+    function keepsImmutableProfileFields() {
+      return incoming().createdAt == existing().createdAt &&
+             (incoming().isVerified == existing().isVerified ||
+              (existing().isVerified != true && incoming().isVerified == false) ||
+              isAdmin());
+    }
+
+    function isDoctorApplicationUpgrade() {
+      return existing().role == 'user' &&
+             incoming().role == 'doctor' &&
+             incoming().isVerified == false &&
+             existing().isVerified != true;
+    }
+
     // User Rules
     match /users/{userId} {
       allow get: if isSignedIn();
-      allow list: if isSignedIn() && (resource.data.role == 'doctor' || isOwner(userId) || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      allow list: if isSignedIn() && (resource.data.role == 'doctor' || isOwner(userId) || isAdmin());
       
-      allow create: if isOwner(userId) && 
-                      incoming().role in ['user', 'doctor'] && 
-                      incoming().isVerified == false &&
-                      incoming().createdAt == request.time;
+      allow create: if isOwner(userId) && isValidSelfProfileCreate();
                       
-      allow update: if isOwner(userId) && 
-                      incoming().role == existing().role && 
-                      incoming().createdAt == existing().createdAt &&
-                      (incoming().isVerified == existing().isVerified || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      allow update: if isOwner(userId) &&
+                      keepsImmutableProfileFields() &&
+                      (incoming().role == existing().role || isDoctorApplicationUpgrade());
     }
 
     // Pet Rules

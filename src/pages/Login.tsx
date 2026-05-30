@@ -26,6 +26,7 @@ export default function Login() {
             email: result.user.email,
             name: result.user.displayName,
             role: 'user',
+            isVerified: false,
             createdAt: serverTimestamp()
           });
         } else {

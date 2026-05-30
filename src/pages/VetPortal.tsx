@@ -128,12 +128,35 @@ export default function VetPortal() {
           handleFirestoreError(err, OperationType.WRITE, `users/${result.user.uid}`);
         }
         setUserProfile({
-          ...newProfile,
-          createdAt: new Date().toISOString() // approximation for state
+          email: result.user.email,
+          name: result.user.displayName,
+          role: 'doctor',
+          isVerified: false,
+          registrationStep: 'pending'
         });
       } else if (userSnap) {
-        // Handle existing users immediately
-        setUserProfile(userSnap.data());
+        const existingProfile = userSnap.data();
+        if (existingProfile.role !== 'doctor') {
+          const doctorProfileUpdate = {
+            email: result.user.email,
+            name: result.user.displayName,
+            role: 'doctor',
+            isVerified: false,
+            registrationStep: existingProfile.registrationStep || 'pending'
+          };
+          try {
+            await setDoc(userRef, doctorProfileUpdate, { merge: true });
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, `users/${result.user.uid}`);
+          }
+          setUserProfile({
+            ...existingProfile,
+            ...doctorProfileUpdate
+          });
+        } else {
+          // Handle existing doctors immediately
+          setUserProfile(existingProfile);
+        }
       }
     } catch (err: any) {
       console.error(err);
@@ -148,8 +171,11 @@ export default function VetPortal() {
     try {
       const userRef = doc(db, 'users', user.uid);
       const submissionData = {
-        ...userProfile,
         ...formData,
+        email: user.email,
+        name: user.displayName,
+        role: 'doctor',
+        isVerified: userProfile?.isVerified === true,
         registrationStep: 'completed',
         updatedAt: serverTimestamp()
       };
